@@ -1,0 +1,12 @@
+name = "workbuddy-telegram"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "DEDUPE"
+id = "replace-with-your-kv-namespace-id"
+
+[vars]
+GITHUB_OWNER = "your-github-user"
+GITHUB_REPO = "workbuddy_auto_checkin"
+GITHUB_REF = "main"

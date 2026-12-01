@@ -1,0 +1,47 @@
+name: WorkBuddy 远程任务
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 要执行的任务
+        required: true
+        default: full
+        type: choice
+        options: [full, checkin, status, travel]
+      request_id:
+        description: Telegram update ID（用于审计）
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wb-${{ inputs.task }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 执行任务
+        env:
+          WB_ACCESS_TOKEN: ${{ secrets.WB_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WB_ENDPOINT: https://copilot.tencent.com
+          WB_RESULT_FILE: ${{ runner.temp }}/wb_result.md
+        run: python wb_auto.py --task "${{ inputs.task }}"
+      - name: 汇总
+        if: always()
+        env:
+          RESULT_FILE: ${{ runner.temp }}/wb_result.md
+        run: |
+          echo "### WorkBuddy ${{ inputs.task }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RESULT_FILE" ]; then cat "$RESULT_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
