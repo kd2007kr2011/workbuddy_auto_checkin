@@ -9,6 +9,7 @@
 | `WB_ACCESS_TOKEN` | `refresh_token.py` 导出的 WorkBuddy Token |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot Token |
 | `TELEGRAM_CHAT_ID` | 接收执行结果的 Chat ID |
+| `WB_EXTRA_ACCOUNTS_JSON` | 可选；额外账号名到 WorkBuddy Token 的 JSON 对象 |
 
 `daily.yml` 每天自动执行完整任务。`manual.yml` 接收 `full`、`checkin`、
 `status`、`travel` 四种任务；后两种严格只读。

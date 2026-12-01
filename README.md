@@ -61,4 +61,16 @@ python wb_auto.py --task travel
 - `status` 只调用签到状态接口；`travel` 只调用旅行状态接口。
 - Worker 只负责鉴权和触发 Actions，不接触 WorkBuddy Token。
 
+## 多账号
+
+主账号继续使用 `WB_ACCESS_TOKEN`。额外账号通过 GitHub Secret
+`WB_EXTRA_ACCOUNTS_JSON` 配置，格式为账号显示名到 Token 的 JSON 对象：
+
+```json
+{"朋友A":"朋友A的WorkBuddy Token","朋友B":"朋友B的WorkBuddy Token"}
+```
+
+定时任务和手动任务会依次执行主账号与全部额外账号，并分别发送 Telegram 报告。
+单个账号失败不会阻止后续账号执行。不要把上述 JSON 或 Token 提交到仓库。
+
 详细配置、权限范围与 webhook 设置见 [DEPLOYMENT.md](DEPLOYMENT.md)。

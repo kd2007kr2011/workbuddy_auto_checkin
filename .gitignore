@@ -8,6 +8,7 @@ result.json
 .github_worker_token
 .telegram_bot_token
 .webhook_secret
+.wb_extra_accounts.json
 .wrangler/
 token.jpg
 token*.jpg

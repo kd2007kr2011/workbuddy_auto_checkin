@@ -357,14 +357,70 @@ def push_telegram(token, chat_id, title, checkin_line, buddy_line, overall_ok):
         return False, str(exc)
 
 
+def load_extra_accounts(raw):
+    """Parse ``WB_EXTRA_ACCOUNTS_JSON`` without ever logging token values."""
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError("WB_EXTRA_ACCOUNTS_JSON 不是有效 JSON") from exc
+    if not isinstance(data, dict):
+        raise ValueError("WB_EXTRA_ACCOUNTS_JSON 必须是账号名到 Token 的对象")
+    accounts = {}
+    for name, token in data.items():
+        clean_name = str(name).strip()
+        if not clean_name or not isinstance(token, str) or not token.strip():
+            raise ValueError("额外账号名称和 Token 均不能为空")
+        accounts[clean_name] = token.strip()
+    return accounts
+
+
 # ---------------------------------------------------------------- 主流程
 
-def main(argv=None):
+def main(argv=None, _single=False):
     parser = argparse.ArgumentParser(description="WorkBuddy automation")
     parser.add_argument("--task", choices=("full", "checkin", "status", "travel"),
                         default=os.environ.get("WB_TASK", "full"))
     args = parser.parse_args(argv)
+
+    if not _single:
+        try:
+            extra_accounts = load_extra_accounts(os.environ.get("WB_EXTRA_ACCOUNTS_JSON"))
+        except ValueError as exc:
+            log("多账号配置错误：%s" % exc)
+            return 2
+        primary_token = os.environ.get("WB_ACCESS_TOKEN")
+        if extra_accounts:
+            accounts = [(os.environ.get("WB_PRIMARY_ACCOUNT_NAME", "我的账号"), primary_token)]
+            accounts.extend(extra_accounts.items())
+            if not primary_token:
+                log("缺少主账号 WB_ACCESS_TOKEN")
+                return 2
+            log("检测到 %d 个 WorkBuddy 账号，将依次执行" % len(accounts))
+            result_file = os.environ.get("WB_RESULT_FILE")
+            if result_file:
+                try:
+                    open(result_file, "w", encoding="utf-8").close()
+                except OSError as exc:
+                    log("结果文件初始化失败：%s" % exc)
+                os.environ["WB_MULTI_APPEND"] = "1"
+            original_name = os.environ.get("WB_ACCOUNT_NAME")
+            codes = []
+            for account_name, account_token in accounts:
+                log("\n=== 账号：%s ===" % account_name)
+                os.environ["WB_ACCESS_TOKEN"] = account_token
+                os.environ["WB_ACCOUNT_NAME"] = account_name
+                codes.append(main(argv, _single=True))
+            os.environ["WB_ACCESS_TOKEN"] = primary_token
+            if original_name is None:
+                os.environ.pop("WB_ACCOUNT_NAME", None)
+            else:
+                os.environ["WB_ACCOUNT_NAME"] = original_name
+            return 0 if all(code == 0 for code in codes) else 1
+
     token = os.environ.get("WB_ACCESS_TOKEN")
+    account_name = os.environ.get("WB_ACCOUNT_NAME", os.environ.get("WB_PRIMARY_ACCOUNT_NAME", "我的账号"))
     telegram_token = os.environ.get("TELEGRAM_BOT_TOKEN")
     telegram_chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     endpoint = os.environ.get("WB_ENDPOINT") or DEFAULT_ENDPOINT
@@ -410,11 +466,13 @@ def main(argv=None):
     # 推送状态与业务结论分开呈现：失败原因可诊断，但不污染签到结论
     push_ok, push_reason = None, "未配置 Telegram，本次不推送"
     if telegram_token and telegram_chat_id:
-        title = "%s · %s" % (args.task, datetime.datetime.now().astimezone().strftime("%Y-%m-%d"))
+        title = "%s · %s · %s" % (
+            account_name, args.task, datetime.datetime.now().astimezone().strftime("%Y-%m-%d"))
         push_ok, push_reason = push_telegram(
             telegram_token, telegram_chat_id, title, checkin_line, buddy_line, overall_ok)
 
     result = {
+        "account": account_name,
         "checkin": {"ok": checkin_ok, **checkin},
         "buddy": {k: v for k, v in buddy.items() if k != "notes"},
         "push": {"ok": push_ok, "reason": push_reason},
@@ -428,7 +486,9 @@ def main(argv=None):
         try:
             push_line = ("✅ 已推送到 Telegram" if push_ok
                          else "❌ 推送失败：%s" % push_reason)
-            with open(result_file, "w", encoding="utf-8") as f:
+            mode = "a" if os.environ.get("WB_MULTI_APPEND") == "1" else "w"
+            with open(result_file, mode, encoding="utf-8") as f:
+                f.write("\n#### %s\n\n" % account_name)
                 f.write("| 项目 | 结论 |\n| --- | --- |\n")
                 f.write("| 签到 | %s |\n" % checkin_line)
                 f.write("| 猫猫旅行 | %s |\n" % buddy_line)
