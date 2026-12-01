@@ -4,6 +4,11 @@ __pycache__/
 .tmp_exe_*
 result.json
 .env
+.cloudflare_token
+.github_worker_token
+.telegram_bot_token
+.webhook_secret
+.wrangler/
 token.jpg
 token*.jpg
 build/
